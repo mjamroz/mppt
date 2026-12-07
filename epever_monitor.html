@@ -39,7 +39,8 @@
   --color-plate: oklch(16% 0.014 262); --color-plate-edge: oklch(16% 0.014 262); --color-plate-rule: oklch(30% 0.014 262);
   --color-plate-ink: oklch(95.5% 0.006 250); --color-plate-muted: oklch(74% 0.012 255);
   --color-grid: oklch(87% 0.008 250); --color-axis: oklch(62% 0.012 255);
-  --series-bat: oklch(16% 0.014 262); --series-sun: oklch(51% 0.22 264); --series-load: oklch(60% 0.15 62);
+  --series-bat: oklch(52% 0.13 165); --series-sun: oklch(51% 0.22 264); --series-load: oklch(60% 0.15 62);
+  --color-gain: var(--series-sun); --color-loss: var(--series-load); --cal-mix: 60%;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -53,7 +54,8 @@
     --color-plate: oklch(10.5% 0.012 262); --color-plate-edge: oklch(31% 0.014 262); --color-plate-rule: oklch(25% 0.014 262);
     --color-plate-ink: oklch(96% 0.005 250); --color-plate-muted: oklch(70% 0.012 255);
     --color-grid: oklch(24% 0.013 262); --color-axis: oklch(46% 0.014 260);
-    --series-bat: oklch(93% 0.005 250); --series-sun: oklch(66% 0.18 264); --series-load: oklch(80% 0.15 75);
+    --series-bat: oklch(64% 0.13 165); --series-sun: oklch(66% 0.18 264); --series-load: oklch(66% 0.15 62);
+    --cal-mix: 40%;
   }
 }
 :root[data-theme="dark"] {
@@ -67,7 +69,8 @@
   --color-plate: oklch(10.5% 0.012 262); --color-plate-edge: oklch(31% 0.014 262); --color-plate-rule: oklch(25% 0.014 262);
   --color-plate-ink: oklch(96% 0.005 250); --color-plate-muted: oklch(70% 0.012 255);
   --color-grid: oklch(24% 0.013 262); --color-axis: oklch(46% 0.014 260);
-  --series-bat: oklch(93% 0.005 250); --series-sun: oklch(66% 0.18 264); --series-load: oklch(80% 0.15 75);
+  --series-bat: oklch(64% 0.13 165); --series-sun: oklch(66% 0.18 264); --series-load: oklch(66% 0.15 62);
+  --cal-mix: 40%;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -126,6 +129,10 @@ button.off, button.off:hover { background: var(--color-amber); color: var(--colo
 .seg button { min-height: 32px; padding: 0 var(--space-sm); font-weight: 500; }
 .seg button + button { margin-left: calc(-1 * var(--rule-bar)); }
 .seg button[aria-pressed="true"], .seg button[aria-pressed="true"]:hover { background: var(--color-ink); color: var(--color-paper); }
+.seg input[type="date"] { min-height: 32px; margin-left: calc(-1 * var(--rule-bar)); padding: 0 var(--space-xs); font: 500 var(--text-sm)/1.2 var(--font-body);
+  color: var(--color-ink); background: transparent; border: var(--rule-bar) solid var(--color-ink); border-radius: 0; color-scheme: light dark; }
+.seg input[type="date"] + button { margin-left: calc(-1 * var(--rule-bar)); }
+.chart-span { margin: calc(-1 * var(--space-sm)) 0 var(--space-sm); }
 
 /* messages: a sign, not a toast */
 #messages:not(:empty) { display: grid; gap: var(--space-sm); margin-top: var(--space-lg); }
@@ -177,7 +184,7 @@ canvas { display: block; width: 100%; height: 420px; touch-action: none; }
   background: var(--color-paper-3); color: var(--color-ink); border: var(--rule-bar) solid var(--color-ink); box-shadow: var(--shadow-card);
 }
 .tip .row { display: flex; align-items: center; gap: var(--space-xs); }
-.tip .key { width: 12px; height: 2px; }
+.tip .key { width: 12px; height: 0; }
 .tip b { font-weight: 800; }
 
 .scroll { overflow-x: auto; }
@@ -188,6 +195,37 @@ td { border-bottom: var(--rule-hair) solid var(--color-rule); }
 th:first-child, td:first-child { text-align: left; padding-left: 0; position: sticky; left: 0; background: var(--color-paper); font-weight: 500; }
 th:last-child, td:last-child { padding-right: 0; }
 td.na { color: var(--color-muted); }
+
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(2.75rem, 0.8fr); gap: var(--space-2xs); max-width: 720px; }
+.cal-h { font-size: var(--text-sm); color: var(--color-muted); padding-bottom: var(--space-2xs); }
+.cal-c { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: var(--space-3xs); min-height: 64px; padding: var(--space-2xs) var(--space-xs);
+  color: var(--color-ink); font-weight: 400; text-align: left;
+  --cal-bg: linear-gradient(to bottom right,
+    color-mix(in oklab, var(--color-gain) calc(var(--ks, 0) * var(--cal-mix)), var(--color-paper-2)) 50%,
+    color-mix(in oklab, var(--color-loss) calc(var(--kl, 0) * var(--cal-mix)), var(--color-paper-2)) 50%);
+  background: var(--cal-bg);
+  border: var(--rule-hair) solid transparent; font-size: var(--text-sm); }
+.cal-c.partial { border: var(--rule-bar) dashed var(--color-axis); }
+.cal-c.none { background: transparent; border: var(--rule-hair) dotted var(--color-rule); }
+.cal-c.blank { visibility: hidden; }
+.cal-c.today .cal-d { color: var(--color-ink); font-weight: 800; }
+button.cal-c { border-color: transparent; }
+button.cal-c:hover { background: var(--cal-bg); border-color: var(--color-ink-2); }
+button.cal-c.partial, button.cal-c.partial:hover { border: var(--rule-bar) dashed var(--color-axis); }
+button.cal-c[aria-pressed="true"] { box-shadow: inset 0 0 0 var(--rule-bar) var(--color-ink), 0 0 0 var(--rule-bar) var(--color-ink); }
+.cal-w { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-2xs) 0 var(--space-2xs) var(--space-xs); border-left: var(--rule-bar) solid var(--color-ink); font-size: var(--text-sm); }
+.cal-w .cal-n { white-space: nowrap; }
+.cal-out { min-height: 1.55em; margin-top: var(--space-sm); font-weight: 500; }
+.cal-d { color: var(--color-ink-2); white-space: nowrap; }
+.cal-n { font-weight: 800; font-size: var(--text-md); }
+.cal-a { font-size: var(--text-lg); line-height: 1; margin-right: var(--space-3xs); }
+.cal-key { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-muted); }
+.cal-key span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
+.cal-key b { display: inline-block; width: 14px; height: 10px; background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-rule); }
+.cal-key b.gain { background: linear-gradient(to bottom right, var(--color-gain) 50%, var(--color-paper-2) 50%); }
+.cal-key b.loss { background: linear-gradient(to bottom right, var(--color-paper-2) 50%, var(--color-loss) 50%); }
+.cal-key b.partial { background: transparent; border: var(--rule-bar) dashed var(--color-axis); }
+button.fold { margin-top: var(--space-sm); min-height: 32px; padding: 0 var(--space-sm); font-weight: 500; }
 
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin-top: var(--space-md); }
 .note { margin-top: var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
@@ -247,16 +285,20 @@ details.about summary:hover, .settings summary:hover h2 { text-decoration: under
     <div class="tile tile-lead"><div class="k">Net battery current</div><div class="v" id="t-net">--</div><div class="d" id="t-netd">+ charging, − discharging</div></div>
     <div class="tile"><div class="k">Solar</div><div class="v" id="t-pv">--</div><div class="d" id="t-pvd">--</div></div>
     <div class="tile"><div class="k">Load output</div><div class="v" id="t-load">--</div><div class="d" id="t-loadd">--</div></div>
-    <div class="tile"><div class="k">Since last full charge</div><div class="v" id="t-ah">--</div><div class="d" id="t-ahd">--</div></div>
+    <div class="tile"><div class="k" id="t-ahk">Since last full charge</div><div class="v" id="t-ah">--</div><div class="d" id="t-ahd">--</div></div>
   </section>
 
   <section class="block">
     <div class="cardhead">
       <h2>History</h2>
       <div class="seg" id="ranges" role="group" aria-label="Chart range">
-        <button type="button" class="secondary" data-h="0.25">15 min</button><button type="button" class="secondary" data-h="1">1 h</button><button type="button" class="secondary" data-h="6">6 h</button><button type="button" class="secondary" data-h="24">24 h</button>
+        <button type="button" class="secondary" data-h="0.25">15 min</button><button type="button" class="secondary" data-h="1">1 h</button><button type="button" class="secondary" data-h="6">6 h</button><button type="button" class="secondary" data-h="24">24 h</button><button type="button" class="secondary" data-h="48">48 h</button>
+      </div>
+      <div class="seg" id="chart-nav" role="group" aria-label="Move the chart in time">
+        <button type="button" class="secondary" data-step="-1">Earlier</button><input type="date" id="chart-day" aria-label="Show a day"><button type="button" class="secondary" data-step="1">Later</button><button type="button" class="secondary" data-step="0">Now</button>
       </div>
     </div>
+    <p class="tag chart-span" id="chart-span" aria-live="polite"></p>
     <div class="chartwrap">
       <canvas id="chart" aria-label="Battery and panel voltage, load and solar charging current, last 1 h" role="img"></canvas>
       <div class="tip" id="tip"></div>
@@ -271,6 +313,20 @@ details.about summary:hover, .settings summary:hover h2 { text-decoration: under
       <div><h2>Controller counters</h2><span class="tag" id="today-note" title="These counters reset at the controller's own midnight">controller clock</span></div>
     </div>
     <div class="kv" id="today"></div>
+  </section>
+
+  <section class="block">
+    <div class="cardhead"><div><h2>Energy calendar</h2><span class="tag">solar made against load used, per day</span></div></div>
+    <div class="cal" id="cal" role="group" aria-label="Days; select one to read its numbers"></div>
+    <p class="cal-out" id="cal-out" aria-live="polite"></p>
+    <div class="cal-key">
+      <span><b class="gain"></b>solar made (stronger = more)</span>
+      <span><b class="loss"></b>load used (stronger = more)</span>
+      <span><b class="partial"></b>part of the day missing</span>
+    </div>
+    <details class="about"><summary>How it’s counted</summary>
+      <p class="note">Select a day to read its numbers; the last column sums each week. Top-left triangle = solar made, bottom-right = load used, both on one scale: full colour = the biggest day either way. The number = solar minus load: ↑ the battery gained that day, ↓ it lost. From 30 Nov 2026 the numbers come from the controller’s own day counters (exact). Earlier days are rebuilt from logged minutes plus the controller’s counters across each unlogged gap, with the gap’s load spread over its hours and its solar over daylight. Like the rest of the page, it can’t see the MR10 or anything wired straight to the battery. Ah = Wh ÷ 12.8 V.</p>
+    </details>
   </section>
 
   <section class="block">
@@ -290,14 +346,14 @@ details.about summary:hover, .settings summary:hover h2 { text-decoration: under
     </div>
     <div class="scroll"><table id="stats"></table></div>
     <details class="about"><summary>How it’s counted</summary>
-      <p class="note">All history in epever.db. Totals cover the time the page was logging (“Logged”); “While off” is what the controller’s lifetime counters gained in the gaps (10 Wh steps). Lowest / highest are single readings with their time; negative current = discharging.</p>
+      <p class="note">All history in epever.db. Totals cover the time the page was logging (“Logged”); “Not recorded” is what the controller’s lifetime counters gained in the gaps (10 Wh steps). Lowest / highest are single readings with their time; negative current = discharging.</p>
     </details>
   </section>
 
   <section class="block">
-    <div class="cardhead"><h2>While the laptop was off</h2></div>
+    <div class="cardhead"><h2>While not recorded</h2></div>
     <div class="scroll"><table id="snaps"></table></div>
-    <p class="note">From the controller’s lifetime counters, saved on every connection. Resolution 10 Wh.</p>
+    <p class="note">Gaps when nothing was reading the controller (cable unplugged, logger stopped). Energy comes from the controller’s lifetime counters, saved on every connection, in 10 Wh steps.</p>
   </section>
 
   <section class="block">
@@ -729,7 +785,7 @@ function isLvd(s) {
 
 function isFull(s) {
   const fullV = state.cfg?.boostV != null ? state.cfg.boostV - 0.1 : FULL_V;
-  return s.stage === 1 || (s.stage === 2 && s.batV >= fullV && s.netA < FULL_TAIL_A);
+  return s.stage === 1 || (s.stage >= 2 && s.batV >= fullV && s.netA < FULL_TAIL_A);
 }
 
 // Capacity state; epever_worker.py keeps the same fields (track()).
@@ -958,7 +1014,7 @@ async function renderStats(by = statsBy) {
     const rows = await (await fetch(`/api/stats?by=${by}`)).json();
     const at = (x, d) => x?.[0] == null ? "—" : `${fmt(x[0], d)} at ${by === "day" ? hhmm(x[1] * 1000) : fmtDT(x[1] * 1000).slice(5)}`;
     table($("stats"), [{ day: "Day", week: "Week", month: "Month" }[by], "Logged", "Ah in", "Ah out", "Net Ah", "Solar Ah", "Load Ah",
-      "While off in / out Wh", "Lowest V", "Highest V", "Lowest A", "Highest A", "Cutoff min"],
+      "Not recorded in / out Wh", "Lowest V", "Highest V", "Lowest A", "Highest A", "Cutoff min"],
       rows.map(r => [r.period, `${fmt(r.minutes / 60, 1)} h`, fmt(r.ahIn, 1), fmt(r.ahOut, 1), fmt(r.ahIn - r.ahOut, 1),
         fmt(r.ahSolar, 1), fmt(r.ahLoad, 1), `${r.offWhIn} / ${r.offWhOut}`, at(r.vLow, 2), at(r.vHigh, 2), at(r.iLow, 2), at(r.iHigh, 2), String(r.lvdMin)]));
     $("stats-card").hidden = false;
@@ -1083,9 +1139,10 @@ function renderAh() {
   if (state.deficitAh == null) return;
   const cap = state.cfg?.capacityAh;
   setTile("t-ah", (state.deficitAh > 0.05 ? "−" : "") + fmt(state.deficitAh, 1), "Ah");
+  $("t-ahk").textContent = state.lastFullAt ? "Since last full charge" : "Since logging began";
   const parts = [];
-  if (cap) parts.push(`≈ ${Math.round(100 * (1 - state.deficitAh / cap))} % of ${cap} Ah`);
-  parts.push(state.lastFullAt ? `full ${fmtDT(state.lastFullAt)}` : "no full charge seen yet");
+  if (cap && state.lastFullAt) parts.push(`≈ ${Math.round(100 * (1 - state.deficitAh / cap))} % of ${cap} Ah`);
+  parts.push(state.lastFullAt ? `full ${fmtDT(state.lastFullAt)}` : "start level unknown, no full charge seen yet");
   if (state.approx) parts.push(state.gapMin ? `approx. (${fmtDur(state.gapMin * 60)} not logged)` : "approx.");
   $("t-ahd").textContent = parts.join(", ");
 }
@@ -1181,10 +1238,83 @@ function table(el, head, rows) {
     tr.append(td); trs.push(tr);
   }
   el.replaceChildren(thead, ...trs);
+  foldRows(el, trs);
+}
+
+// Rows come newest first; past TABLE_ROWS the rest hide behind a toggle that survives re-renders.
+const TABLE_ROWS = 7;
+function foldRows(el, trs) {
+  let btn = el.parentElement.nextElementSibling;
+  if (!btn?.classList.contains("fold")) {
+    btn = Object.assign(document.createElement("button"), { type: "button", className: "secondary fold" });
+    btn.addEventListener("click", () => { el.dataset.open = el.dataset.open ? "" : "1"; foldRows(el, [...el.rows].slice(1)); });
+    el.parentElement.after(btn);
+  }
+  const open = !!el.dataset.open;
+  trs.forEach((tr, i) => tr.hidden = !open && i >= TABLE_ROWS);
+  btn.hidden = trs.length <= TABLE_ROWS;
+  btn.textContent = open ? "Show latest only" : `Show all ${trs.length}`;
+  btn.setAttribute("aria-expanded", open);
 }
 
 // Daily log: per day from epever.db (every logged minute, page open or not); this browser's own log without the server.
+const CAL_V = 12.8;
+let calPick = null;  // selected day (YYYY-MM-DD); today when unset
+const arrow = ah => (ah >= 0.5 ? "↑" : ah <= -0.5 ? "↓" : "") + fmt(Math.abs(ah), Math.abs(ah) < 10 ? 1 : 0);
+async function renderCalendar() {
+  if (!ARCHIVE_URL) return;
+  let rows;
+  try { rows = await (await fetch("/api/calendar")).json(); } catch { return; }
+  if (!rows.length) return;
+  const by = new Map(rows.map(r => [r.day, r])), maxWh = Math.max(...rows.flatMap(r => [r.solarWh, r.loadWh]), 1);
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const today = iso(new Date()), first = rows[0].day, d = new Date(`${first}T12:00`);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  const el = (tag, cls, html = "") => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
+  const cells = [..."Mon Tue Wed Thu Fri Sat Sun Week".split(" ").map(h => Object.assign(el("div", "cal-h", h), { ariaHidden: "true" }))];
+  const describe = new Map();
+  let week = 0, weekDays = 0, weekEst = false;
+  for (; iso(d) <= today || (d.getDay() + 6) % 7; d.setDate(d.getDate() + 1)) {
+    const k = iso(d), r = by.get(k), dow = (d.getDay() + 6) % 7;
+    const dayLabel = d.getDate() === 1 ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : String(d.getDate());
+    const long = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    if (k < first || k > today) cells.push(el("div", "cal-c blank"));
+    else if (!r) {
+      cells.push(Object.assign(el("div", "cal-c none", `<span class="cal-d">${dayLabel}</span>`), { title: `${long}: not logged` }));
+    } else {
+      const sol = r.solarWh / CAL_V, load = r.loadWh / CAL_V, net = sol - load;
+      week += net; weekDays++; weekEst ||= r.kind !== "exact";
+      const text = `${long}: solar ${fmt(sol, 1)} Ah, load ${fmt(load, 1)} Ah, net ${arrow(net)} Ah` +
+        { exact: k === today ? ", so far today" : "", est: ", estimated", partial: ", estimated, part of the day not logged" }[r.kind];
+      describe.set(k, text);
+      const c = el("button", "cal-c" + (r.kind === "partial" ? " partial" : "") + (k === today ? " today" : ""),
+        `<span class="cal-d">${dayLabel}</span><span class="cal-n"><span class="cal-a">${net >= 0.5 ? "↑" : net <= -0.5 ? "↓" : ""}</span>${fmt(Math.abs(net), 0)}</span>`);
+      Object.assign(c, { type: "button", title: text, ariaLabel: text });
+      c.dataset.day = k;
+      c.style.setProperty("--ks", (r.solarWh / maxWh).toFixed(2));
+      c.style.setProperty("--kl", (r.loadWh / maxWh).toFixed(2));
+      cells.push(c);
+    }
+    if (dow === 6) {
+      const w = el("div", "cal-w", weekDays ? `<span class="cal-n">${arrow(week)}</span>` : "");
+      if (weekDays) w.title = `Week: net ${arrow(week)} Ah over ${weekDays} day${weekDays > 1 ? "s" : ""}${weekEst ? ", partly estimated" : ""}`;
+      cells.push(w);
+      week = weekDays = 0; weekEst = false;
+    }
+  }
+  const grid = $("cal"), out = $("cal-out");
+  const pick = k => {
+    calPick = describe.has(k) ? k : today;
+    for (const b of grid.querySelectorAll("button.cal-c")) b.ariaPressed = String(b.dataset.day === calPick);
+    out.textContent = describe.get(calPick) ?? "";
+  };
+  grid.replaceChildren(...cells);
+  grid.onclick = e => { const b = e.target.closest("button.cal-c"); if (b) pick(b.dataset.day); };
+  pick(calPick);
+}
+
 async function renderDays() {
+  renderCalendar();
   if (ARCHIVE_URL) {
     try {
       const rows = await (await fetch("/api/stats?by=day")).json();
@@ -1221,13 +1351,13 @@ function renderSnaps() {
     return [fmtDT(s.offFrom), fmtDT(s.t), fmtDur((s.t - s.offFrom) / 1000), String(s.genWh), String(s.consWh),
       (net > 0 ? "+" : "") + fmt(net, 0), (net > 0 ? "+" : "") + fmt(net / v, 1), `${fmt(s.vFrom)} → ${fmt(s.batV)}`];
   });
-  table($("snaps"), ["Off from", "Until", "Duration", "Generated Wh", "Used Wh", "Net Wh", "≈ Ah", "Battery V"], rows);
+  table($("snaps"), ["From", "Until", "Duration", "Generated Wh", "Used Wh", "Net Wh", "≈ Ah", "Battery V"], rows);
 }
 
 // ---------- chart (two panels, shared time axis) ----------
-const CHART_TICK_MS = { 0.25: 2 * 60000, 1: 10 * 60000, 6: 3600e3, 24: 3 * 3600e3 };
+const CHART_TICK_MS = { 0.25: 2 * 60000, 1: 10 * 60000, 6: 3600e3, 24: 3 * 3600e3, 48: 6 * 3600e3 };
 // pv: epoch minute → mean panel V; minutes: minute records; both from the archive (epever.db)
-const chart = { recs: [], hover: null, live: [], hours: 1, pv: new Map(), minutes: [], pvAt: 0 };  // live: every poll, last hour, record layout
+const chart = { recs: [], hover: null, live: [], hours: 1, end: null, pv: new Map(), minutes: [], pvAt: 0, archKey: "" };  // end: window end (ms), null = now  // live: every poll, last hour, record layout
 
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
@@ -1250,7 +1380,7 @@ function chartPanels(C) {
   return [
     { h: 1, unit: "V", label: "Voltage (V)", minSpan: 0.2, series: [
       { get: r => r[1], color: C.bat, name: "battery", peaks: "V" },
-      { get: pvOf, color: C.sun, name: "panel", peaks: "val" }] },
+      { get: pvOf, color: C.sun, name: "panel", peaks: "val", dash: [6, 4] }] },
     { h: 1, unit: "A", label: "Current (A)", minSpan: 1, zero: true, series: [
       { get: loadOf, color: C.load, name: "load", peaks: "val" },
       { get: chgOf, color: C.sun, name: "solar charging", peaks: "val" }] },
@@ -1269,8 +1399,8 @@ function drawChart() {
   ctx.font = `500 12px ${css("--font-body")}`;
 
   const recs = chart.recs;
-  // Start the axis at the first reading in range (at least 1 min shown), so a short log fills the width.
-  const now = Date.now(), t0 = Math.min(now - 60000, Math.max(now - chart.hours * 3600e3, (recs[0]?.[0] ?? 0) * 60000));
+  // The full chosen range; unlogged stretches stay empty.
+  const [t0, now] = chartSpan();
   const L = 44, R = 12, gap = 30, top = 20, bottom = 24;
   const panels = chartPanels(C);
   const unitH = (H - top - bottom - gap * (panels.length - 1)) / panels.reduce((a, p) => a + p.h, 0);
@@ -1356,12 +1486,13 @@ function drawChart() {
   }
   // time axis
   ctx.fillStyle = C.muted; ctx.textAlign = "center"; ctx.textBaseline = "top";
-  const step = [1 / 6, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 180].map(m => m * 60000).find(st => (now - t0) / st <= 7) ?? CHART_TICK_MS[24], off = new Date(t0).getTimezoneOffset() * 60000;  // ticks on local-time multiples
+  const step = [1 / 6, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 180, 360].map(m => m * 60000).find(st => (now - t0) / st <= 8) ?? CHART_TICK_MS[48], off = new Date(t0).getTimezoneOffset() * 60000;  // ticks on local-time multiples
   for (let t = Math.ceil((t0 - off) / step) * step + off; t <= now; t += step) {
     const X = x(t);
     ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
     for (const p of panels) { ctx.beginPath(); ctx.moveTo(Math.round(X) + .5, p.y); ctx.lineTo(Math.round(X) + .5, p.y + p.ph); ctx.stroke(); }
-    ctx.fillText(step < 60000 ? `${hhmm(t)}:${pad(new Date(t).getSeconds())}` : hhmm(t), X, H - bottom + 6);
+    ctx.fillText(step < 60000 ? `${hhmm(t)}:${pad(new Date(t).getSeconds())}`
+      : step >= 3600e3 && hhmm(t) === "00:00" ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : hhmm(t), X, H - bottom + 6);
   }
   // crosshair
   const h = chart.hover;
@@ -1411,11 +1542,11 @@ function chartHover(ev) {
   const C = { bat: css("--series-bat"), sun: css("--series-sun"), load: css("--series-load") };
   const rows = chartPanels(C).flatMap(p => p.series.map(s => [s, s.get(best), p.unit]))
     .filter(([, v]) => v != null)
-    .map(([s, v, unit]) => [s.color, `${fmt(v, 2)} ${unit}`, s.name]);
+    .map(([s, v, unit]) => [s, `${fmt(v, 2)} ${unit}`, s.name]);
   tip.replaceChildren(Object.assign(document.createElement("div"), { textContent: fmtDT(best[0] * 60000) }),
     ...rows.map(([c, v, l]) => {
       const row = document.createElement("div"); row.className = "row";
-      const k = document.createElement("span"); k.className = "key"; k.style.background = c;
+      const k = document.createElement("span"); k.className = "key"; k.style.borderTop = `2px ${c.dash ? "dashed" : "solid"} ${c.color}`;
       const b = document.createElement("b"); b.textContent = v;
       const s = document.createElement("span"); s.textContent = l; s.style.color = "var(--color-ink-2)";
       row.append(k, b, s); return row;
@@ -1428,32 +1559,41 @@ function chartHover(ev) {
 function chartLeave() { chart.hover = null; $("tip").style.display = "none"; drawChart(); }
 
 // 1 h view: every poll since the page opened, minute averages before them.
+// [start, end] of the shown window, ms; end = now unless the chart was moved back in time.
+function chartSpan() {
+  const t1 = chart.end ?? Date.now();
+  return [t1 - chart.hours * 3600e3, t1];
+}
+
 function refreshChart() {
-  const t0 = Date.now() - chart.hours * 3600e3, recs = loadRecords(t0);
-  const live = chart.hours <= 1 ? chart.live.filter(r => r[0] * 60000 >= t0) : [];
-  chart.recs = live.length ? [...recs.filter(r => r[0] + 1 <= live[0][0]), ...live] : withArchive(recs, t0);
+  // Minute records hold energy, shown as energy ÷ one minute: the unfinished minute would read low, so it waits.
+  const [t0, t1] = chartSpan(), recs = loadRecords(t0).filter(r => r[0] * 60000 < t1 && r[0] < Math.floor(Date.now() / 60000));
+  const live = chart.end == null && chart.hours <= 1 ? chart.live.filter(r => r[0] * 60000 >= t0) : [];
+  chart.recs = live.length ? [...recs.filter(r => r[0] + 1 <= live[0][0]), ...live] : withArchive(recs, t0, t1);
   drawChart();
-  if (!live.length && RAW_URL && Date.now() - chart.pvAt > 60000) loadArchive(t0);
+  const key = chart.end == null ? "live" : `${t0}-${t1}`;
+  if (!live.length && RAW_URL && (key !== chart.archKey || chart.end == null && Date.now() - chart.pvAt > 60000)) loadArchive(t0, t1, key);
 }
 
 // The archive's minutes win over this browser's: they include hours logged by epever_worker.py with no page open.
-function withArchive(recs, t0) {
-  const m0 = Math.floor(t0 / 60000), arch = chart.minutes.filter(r => r[0] >= m0);
+function withArchive(recs, t0, t1) {
+  const m0 = Math.floor(t0 / 60000), m1 = t1 / 60000, arch = chart.minutes.filter(r => r[0] >= m0 && r[0] < m1);
   if (!arch.length) return recs;
   const have = new Set(arch.map(r => r[0]));
   return [...recs.filter(r => !have.has(r[0])), ...arch].sort((a, b) => a[0] - b[0]);
 }
 
 // Minute records carry no panel V; the archive's raw readings supply it. Both refreshed once a minute at most.
-async function loadArchive(t0) {
-  chart.pvAt = Date.now();
+async function loadArchive(t0, t1, key) {
+  chart.pvAt = Date.now(); chart.archKey = key;
   try {
-    const since = Math.floor(t0);
-    const [pv, minutes] = await Promise.all([`/api/pv?since=${since}`, `/api/minutes?since=${since}`].map(async u => (await fetch(u)).json()));
+    const q = `since=${Math.floor(t0)}` + (chart.end == null ? "" : `&until=${Math.ceil(t1)}`);
+    const [pv, minutes] = await Promise.all([`/api/pv?${q}`, `/api/minutes?${q}`].map(async u => (await fetch(u)).json()));
+    if (key !== chart.archKey) return;  // moved on while this was loading
     chart.pv = new Map(pv);
     chart.minutes = minutes;
     refreshChart();
-  } catch {}
+  } catch { chart.archKey = ""; }
 }
 
 // Polls redraw the chart every CHART_EVERY_MS at most, and not while the tab is hidden or the chart is off screen.
@@ -1465,8 +1605,19 @@ function chartTick() {
   refreshChart();
 }
 
+// Move the window: step −1 / +1 = one range earlier / later; end null = follow now.
+function setEnd(end) {
+  chart.end = end == null || end >= Date.now() ? null : end;
+  const [t0, t1] = chartSpan(), nav = $("chart-nav");
+  nav.querySelector('[data-step="1"]').disabled = nav.querySelector('[data-step="0"]').disabled = chart.end == null;
+  $("chart-day").value = dayKey(t1 - 1);
+  $("chart-span").textContent = chart.end == null ? "" : `${fmtDT(t0)} to ${fmtDT(t1)}`;
+  chart.hover = null; $("tip").style.display = "none";
+  refreshChart();
+}
+
 function setRange(h) {
-  chart.hours = CHART_TICK_MS[h] ? h : 1; chart.pvAt = 0;
+  chart.hours = CHART_TICK_MS[h] ? h : 1; chart.pvAt = 0; chart.archKey = "";
   lsSet(LS.chartH, chart.hours);
   for (const b of $("ranges").children) b.setAttribute("aria-pressed", String(+b.dataset.h === chart.hours));
   $("chart").setAttribute("aria-label", `Battery and panel voltage, load and solar charging current, last ${chart.hours < 1 ? "15 min" : `${chart.hours} h`}`);
@@ -1658,7 +1809,7 @@ function renderCharging() {
     : `Solar charging is switched OFF (by this page, ${fmtDT(state.chargingOffAt)}). It stays off until you turn it on.`];
   if (live) {
     const cap = state.cfg?.capacityAh;
-    lines.push(`Battery ${fmt(live.batV)} V, ${fmt(state.deficitAh ?? 0, 1)} Ah out since last full charge` +
+    lines.push(`Battery ${fmt(live.batV)} V, ${fmt(state.deficitAh ?? 0, 1)} Ah out since ${state.lastFullAt ? "last full charge" : "logging began"}` +
       (cap && !c ? ` (half of the ${cap} Ah setting = ${cap / 2} Ah)` : "") + ".");
     if (live.chgA > 0.3) lines.push(`But the controller is charging (${fmt(live.chgA)} A): it ignored the command, or charging was switched on elsewhere.`);
   }
@@ -1863,7 +2014,18 @@ async function init() {
   $("csv-days").onclick = exportDays;
   $("csv-snaps").onclick = exportSnaps;
   const cv = $("chart");
-  $("ranges").onclick = e => { if (e.target.dataset?.h) setRange(+e.target.dataset.h); };
+  $("ranges").onclick = e => { if (e.target.dataset?.h) { setRange(+e.target.dataset.h); setEnd(chart.end); } };
+  $("chart-nav").onclick = e => {
+    const step = e.target.dataset?.step;
+    if (step != null) setEnd(+step ? (chart.end ?? Date.now()) + +step * chart.hours * 3600e3 : null);
+  };
+  $("chart-day").max = dayKey(Date.now());
+  $("chart-day").onchange = e => {
+    if (!e.target.value) return;
+    if (chart.hours < 24) setRange(24);
+    const start = new Date(`${e.target.value}T00:00`).getTime();
+    setEnd(start + chart.hours * 3600e3);
+  };
   cv.addEventListener("pointermove", chartHover);
   cv.addEventListener("pointerleave", chartLeave);
   new ResizeObserver(() => drawChart()).observe(cv);
@@ -1878,7 +2040,7 @@ async function init() {
     if (RAW_URL && rawPending.length) navigator.sendBeacon(RAW_URL, JSON.stringify(rawPending));
   });
 
-  renderAh(); renderCtl(); renderDays(); renderSnaps(); setRange(lsGet(LS.chartH, 1)); renderCycle();
+  renderAh(); renderCtl(); renderDays(); renderSnaps(); setRange(lsGet(LS.chartH, 1)); setEnd(null); renderCycle();
   syncArchive(); loadRaw(); renderStats();
   setInterval(sendRaw, 10000);
   setInterval(() => { renderStats(); loadSnaps(); loadRanges(); }, 300000);

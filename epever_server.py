@@ -7,13 +7,14 @@
 POST /api/sync  {"minutes": [record, ...], "snaps": [snapshot, ...]} → {"minutes": n, "snaps": n}
 POST /api/raw   [[t_ms, *RAW_COLS[1:]], ...] → {"raw": n}; every poll, kept forever (status words 0x3200–0x3202 optional).
 GET  /api/raw?since=t_ms → the same rows, oldest first.
-GET  /api/pv?since=t_ms → [[epoch minute, mean panel V], ...], oldest first.
+GET  /api/pv?since=t_ms[&until=t_ms] → [[epoch minute, mean panel V], ...], oldest first.
 GET  /api/ranges → {"batV"|"netA"|"chgA"|"loadA": [lowest, highest]} of all readings, outer 0.1 % ignored.
 GET  /api/snaps → counter snapshots (page key names), oldest first.
-GET  /api/minutes?since=t_ms → minute records (MINUTE_COLS order), oldest first.
+GET  /api/minutes?since=t_ms[&until=t_ms] → minute records (MINUTE_COLS order), oldest first.
 GET  /api/regs → epever_worker.py's latest blocks and capacity state: {"regs": [{key, fc, addr, n, t, vals}, ...], "cap": {...}}.
 POST /api/charging {"on": bool} → queued for epever_worker.py (coil 0); waits ≤ 3 s → {"result": "ok" | ...}.
 GET  /api/stats?by=day|week|month → per-period totals and extremes, newest first.
+GET  /api/calendar → per local day, oldest first: {day, solarWh, loadWh, kind: exact | est | partial}.
 GET  /api/status → row counts and time range.
 Inserts are keyed by time, so resending is harmless.
 Run: uv run epever_server.py [port]
@@ -23,7 +24,7 @@ import json
 import sqlite3
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, time as dtime, timedelta
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -49,6 +50,8 @@ CREATE TABLE IF NOT EXISTS raw ({", ".join(c + (" INTEGER PRIMARY KEY" if c == "
 CREATE TABLE IF NOT EXISTS regs (key TEXT PRIMARY KEY, fc, addr, n, t, vals);
 CREATE TABLE IF NOT EXISTS commands (id INTEGER PRIMARY KEY, t, coil, done, result);
 CREATE TABLE IF NOT EXISTS worker_state (k TEXT PRIMARY KEY, v);
+-- lifetime counters (kWh) at the controller's midnight, per local day
+CREATE TABLE IF NOT EXISTS midnights (day TEXT PRIMARY KEY, gen0, cons0);
 CREATE VIEW IF NOT EXISTS days AS
   SELECT date(m * 60, 'unixepoch', 'localtime') AS day,
          round(sum(ah_in), 2) AS ah_in, round(sum(ah_out), 2) AS ah_out,
@@ -82,16 +85,17 @@ def read_raw(since_ms: int) -> list:
         return db.execute(f"SELECT {', '.join(RAW_COLS)} FROM raw WHERE t >= ? ORDER BY t", (since_ms,)).fetchall()
 
 
-def read_pv(since_ms: int) -> list:
-    """Panel V per minute: [[t // 60000, mean pv_v], ...] for t ≥ since_ms."""
+def read_pv(since_ms: int, until_ms: int | None = None) -> list:
+    """Panel V per minute: [[t // 60000, mean pv_v], ...] for since_ms ≤ t < until_ms."""
     with connect() as db:
-        return db.execute("SELECT t / 60000, round(avg(pv_v), 2) FROM raw WHERE t >= ? AND pv_v IS NOT NULL"
-                          " GROUP BY t / 60000 ORDER BY 1", (since_ms,)).fetchall()
+        return db.execute("SELECT t / 60000, round(avg(pv_v), 2) FROM raw WHERE t >= ? AND t < ? AND pv_v IS NOT NULL"
+                          " GROUP BY t / 60000 ORDER BY 1", (since_ms, until_ms or 1 << 62)).fetchall()
 
 
-def read_minutes(since_ms: int) -> list:
+def read_minutes(since_ms: int, until_ms: int | None = None) -> list:
     with connect() as db:
-        return db.execute(f"SELECT {', '.join(MINUTE_COLS)} FROM minutes WHERE m >= ? ORDER BY m", (since_ms // 60000,)).fetchall()
+        return db.execute(f"SELECT {', '.join(MINUTE_COLS)} FROM minutes WHERE m >= ? AND m < ? ORDER BY m",
+                          (since_ms // 60000, (until_ms or 1 << 62) // 60000)).fetchall()
 
 
 RANGE_COLS = {"batV": "bat_v", "netA": "net_a", "chgA": "chg_a", "loadA": "load_a"}
@@ -205,6 +209,61 @@ def stats(by: str) -> list[dict]:
     return [{"period": k, **v} for k, v in sorted(out.items(), reverse=True)]
 
 
+DAYLIGHT_H = (6, 16.5)   # laptop-clock hours that get an unlogged gap's solar
+DAY_COVERED = 0.95       # logged + gap share of a day below this ⇒ partial
+
+
+def calendar() -> list[dict]:
+    """Per local day, oldest first: solar and load Wh and how they are known.
+    exact: controller day counters (midnight marks, today's live counters).
+    est: logged minutes + unlogged gaps split by time (load over the gap, solar over its DAYLIGHT_H hours).
+    partial: est covering < DAY_COVERED of the day."""
+    days: dict[str, dict] = {}
+    day = lambda d: days.setdefault(f"{d:%Y-%m-%d}", {"solarWh": 0.0, "loadWh": 0.0, "covMin": 0.0})
+    with connect() as db:
+        mins = db.execute("SELECT m, wh_solar, wh_load FROM minutes").fetchall()
+        gaps = db.execute("SELECT off_from, t, gen_wh, cons_wh FROM snapshots WHERE gen_wh IS NOT NULL ORDER BY off_from").fetchall()
+        marks = dict((d, (g, c)) for d, g, c in db.execute("SELECT day, gen0, cons0 FROM midnights"))
+        today = db.execute("SELECT t, vals FROM regs WHERE key = 'stats'").fetchone()
+    for m, ws, wl in mins:
+        a = day(datetime.fromtimestamp(m * 60))
+        a["solarWh"] += ws or 0; a["loadWh"] += wl or 0; a["covMin"] += 1
+    end = 0
+    for t0, t1, gen, cons in gaps:
+        if t0 < end:  # the page and the worker can both record one gap
+            continue
+        end, a0, a1 = t1, datetime.fromtimestamp(t0 / 1000), datetime.fromtimestamp(t1 / 1000)
+        pieces = []
+        d = a0.date()
+        while d <= a1.date():
+            lo, hi = max(a0, datetime.combine(d, dtime())), min(a1, datetime.combine(d + timedelta(1), dtime()))
+            sun = [datetime.combine(d, dtime()) + timedelta(hours=h) for h in DAYLIGHT_H]
+            pieces.append((d, (hi - lo).total_seconds(), max(0, (min(hi, sun[1]) - max(lo, sun[0])).total_seconds())))
+            d += timedelta(1)
+        span, lit = sum(p[1] for p in pieces) or 1, sum(p[2] for p in pieces)
+        for d, sec, sun in pieces:
+            a = day(d)
+            a["solarWh"] += (gen or 0) * (sun / lit if lit else sec / span); a["loadWh"] += (cons or 0) * sec / span
+            a["covMin"] += sec / 60
+    out = {k: {"solarWh": round(v["solarWh"]), "loadWh": round(v["loadWh"]),
+               "kind": "est" if v["covMin"] >= DAY_COVERED * 1440 else "partial"} for k, v in days.items()}
+    for k, (g0, c0) in marks.items():
+        nxt = marks.get(f"{datetime.fromisoformat(k) + timedelta(1):%Y-%m-%d}")
+        if nxt:
+            out[k] = {"solarWh": round((nxt[0] - g0) * 1000), "loadWh": round((nxt[1] - c0) * 1000), "kind": "exact"}
+    if today and f"{datetime.fromtimestamp(today[0] / 1000):%Y-%m-%d}" == f"{datetime.now():%Y-%m-%d}":
+        v = json.loads(today[1])
+        out[f"{datetime.now():%Y-%m-%d}"] = {"solarWh": (v[10] | v[11] << 16) * 10, "loadWh": (v[2] | v[3] << 16) * 10, "kind": "exact"}
+    return [{"day": k, **v} for k, v in sorted(out.items())]
+
+
+def span(query: str) -> tuple[int, int | None]:
+    """?since=&until= (ms) → (since, until or None); bad values ⇒ 0 / None."""
+    q = parse_qs(query)
+    since, until = (q.get("since") or ["0"])[0], (q.get("until") or [""])[0]
+    return int(since) if since.isdigit() else 0, int(until) if until.isdigit() else None
+
+
 class Handler(SimpleHTTPRequestHandler):
     def send_json(self, code: int, obj: dict | list) -> None:
         data = json.dumps(obj).encode()
@@ -222,8 +281,7 @@ class Handler(SimpleHTTPRequestHandler):
             since = (parse_qs(url.query).get("since") or ["0"])[0]
             self.send_json(200, read_raw(int(since) if since.isdigit() else 0))
         elif url.path == "/api/minutes":
-            since = (parse_qs(url.query).get("since") or ["0"])[0]
-            self.send_json(200, read_minutes(int(since) if since.isdigit() else 0))
+            self.send_json(200, read_minutes(*span(url.query)))
         elif url.path == "/api/ranges":
             self.send_json(200, ranges())
         elif url.path == "/api/snaps":
@@ -231,8 +289,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif url.path == "/api/regs":
             self.send_json(200, read_regs())
         elif url.path == "/api/pv":
-            since = (parse_qs(url.query).get("since") or ["0"])[0]
-            self.send_json(200, read_pv(int(since) if since.isdigit() else 0))
+            self.send_json(200, read_pv(*span(url.query)))
+        elif url.path == "/api/calendar":
+            self.send_json(200, calendar())
         elif url.path == "/api/stats":
             self.send_json(200, stats((parse_qs(url.query).get("by") or ["day"])[0]))
         else:

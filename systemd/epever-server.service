@@ -4,7 +4,7 @@ Description=EPEver monitor server (127.0.0.1:8765)
 
 [Service]
 WorkingDirectory=%h/WORK/mppt
-ExecStart=/usr/bin/uv-3.13 run --quiet epever_server.py 8765
+ExecStart=%h/.local/bin/uv run --quiet epever_server.py 8765
 Restart=on-failure
 RestartSec=5
 

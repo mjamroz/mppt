@@ -8,7 +8,7 @@ ConditionPathExistsGlob=/dev/serial/by-id/usb-Exar_Corp._XR21B1411_*
 
 [Service]
 WorkingDirectory=%h/WORK/mppt
-ExecStart=/usr/bin/uv-3.13 run --quiet epever_worker.py
+ExecStart=%h/.local/bin/uv run --quiet epever_worker.py
 Restart=on-failure
 RestartSec=5
 

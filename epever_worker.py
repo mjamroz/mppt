@@ -17,6 +17,7 @@ import signal
 import sys
 import termios
 import time
+from datetime import datetime
 from glob import glob
 from pathlib import Path
 
@@ -35,6 +36,7 @@ FAIL_LIMIT = 15
 STATE_EVERY_S = 5           # capacity state and last reading → worker_state
 FULL_V, FULL_TAIL_A = 13.9, 2   # boost + V ≥ boost setting − 0.1 (or FULL_V) + net < tail ⇒ full
 REST_MIN, REST_MAX_A = 15, 0.6  # minutes with |net|, load ≤ REST_MAX_A and no charging ⇒ a resting reading
+MIDNIGHT_SKIP_MIN = 15  # controller clock may differ from the laptop's by this much
 LAST_KEYS = ("t", "genTotal", "consTotal", "batV", "netA")
 PORT_GLOB = "/dev/serial/by-id/usb-Exar_Corp._XR21B1411_*-if00-port0"
 
@@ -78,7 +80,8 @@ def decode(b: dict) -> dict:
     return {"pvV": rt[0] / 100, "batV": rt[4] / 100, "chgA": rt[5] / 100, "pvW": u32(rt, 2) / 100,
             "loadV": rt[12] / 100, "loadA": rt[13] / 100, "loadW": u32(rt, 14) / 100,
             "battStatus": st[0], "chgStatus": st[1], "dischgStatus": st[2], "stage": st[1] >> 2 & 3, "loadOn": st[2] & 1,
-            "consTotal": u32(stats, 8) / 100, "genTotal": u32(stats, 16) / 100, "netA": s32(stats, 25) / 100}
+            "consTotal": u32(stats, 8) / 100, "genTotal": u32(stats, 16) / 100,
+            "consToday": u32(stats, 2) / 100, "genToday": u32(stats, 10) / 100, "netA": s32(stats, 25) / 100}
 
 
 class Minute:
@@ -137,7 +140,7 @@ def track(cap: dict, s: dict, prev: dict | None, boost_v: float | None) -> None:
             cap["ahEpoch"] += 1
         cap |= {"approx": True, "gapMin": cap["gapMin"] + round(dt / 60), "restSince": None}
     full_v = boost_v - 0.1 if boost_v else FULL_V
-    if s["stage"] == 1 or (s["stage"] == 2 and s["batV"] >= full_v and s["netA"] < FULL_TAIL_A):
+    if s["stage"] == 1 or (s["stage"] >= 2 and s["batV"] >= full_v and s["netA"] < FULL_TAIL_A):
         cap |= {"deficitAh": 0, "lastFullAt": s["t"], "approx": False, "gapMin": 0}
     if not (abs(s["netA"]) <= REST_MAX_A and s["chgA"] < 0.05 and s["loadA"] <= REST_MAX_A):
         cap["restSince"] = None
@@ -193,6 +196,17 @@ def snapshot(db, s: dict) -> None:
                (s["t"], s["genTotal"], s["consTotal"], s["batV"], last["t"] if off else None,
                 round((s["genTotal"] - last["genTotal"]) * 1000) if off else None,
                 round((s["consTotal"] - last["consTotal"]) * 1000) if off else None, last["batV"] if off else None))
+
+
+def put_midnight(db, s: dict) -> None:
+    """Lifetime counters at the controller's last midnight, keyed by local day; max() because a reading taken
+    before the controller's own midnight gives the day before's (smaller) mark. Skips readings near local midnight."""
+    d = datetime.fromtimestamp(s["t"] / 1000)
+    if d.hour == 0 and d.minute < MIDNIGHT_SKIP_MIN or d.hour == 23 and d.minute >= 60 - MIDNIGHT_SKIP_MIN:
+        return
+    db.execute("INSERT INTO midnights VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET"
+               " gen0 = max(gen0, excluded.gen0), cons0 = max(cons0, excluded.cons0)",
+               (f"{d:%Y-%m-%d}", round(s["genTotal"] - s["genToday"], 2), round(s["consTotal"] - s["consToday"], 2)))
 
 
 def run_commands(db, ctl: Controller, now: int) -> None:
@@ -255,6 +269,8 @@ def main() -> int:
             m = now // 60000
             if minute and minute.m != m:
                 db.execute(f"INSERT OR REPLACE INTO minutes VALUES ({', '.join('?' * len(srv.MINUTE_COLS))})", minute.row())
+            if not minute or minute.m != m:
+                put_midnight(db, s)
             if not minute or minute.m != m:
                 minute = Minute(m)
             minute.add(s, prev, lvr)

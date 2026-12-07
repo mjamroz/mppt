@@ -8,7 +8,7 @@ PORT=8765
 URL="http://127.0.0.1:$PORT/epever_monitor.html"
 
 if ! (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
-  setsid -f uv-3.13 run --quiet epever_server.py "$PORT" >/dev/null 2>&1
+  setsid -f uv run --quiet epever_server.py "$PORT" >/dev/null 2>&1
   for _ in {1..100}; do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 0.1; done
 fi
 
